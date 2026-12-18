@@ -1,0 +1,20 @@
+# Секрети
+.env
+.env.*
+
+# Аудіо та кеші
+*.mp3
+*.wav
+.voiceover_cache/
+.golos_cache/
+*_cache/
+prepared/
+mp3/
+
+# Python
+__pycache__/
+*.pyc
+
+# Особисті нотатки
+01.md
+tz-google-voise.md
