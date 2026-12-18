@@ -1,85 +1,124 @@
-# VoiceOver — озвучування текстів через Google Chirp 3 HD
+# VoiceOver
 
-## 1. Встановлення (один раз, Windows 11)
+Turn Ukrainian texts (10–30k+ characters) into MP3 audiobooks with **Google Cloud Text-to-Speech, Chirp 3 HD voices**.
 
-1. Python і ffmpeg (якщо ще не стоять), у PowerShell:
-   ```powershell
-   winget install Python.Python.3.12
-   winget install Gyan.FFmpeg
+A single Python script (standard library only) plus `ffmpeg`. Built for Windows 11; the script itself also runs on macOS/Linux.
+
+[Українська версія](README.uk.md)
+
+## Features
+
+- Input: `.txt`, `.md`, `.docx`
+- Splits long texts into API-sized chunks (≤ 4500 bytes) on sentence boundaries and synthesizes them in parallel
+- Chapters from headings (`#` in Markdown/text, Heading styles in Word): one full MP3 plus one MP3 per chapter
+- Pauses between paragraphs and chapters, plus manual pauses in the text
+- Stress marks: `+` before a vowel (`зам+ок`)
+- Loudness normalized to −16 LUFS
+- Cache of synthesized chunks: an interrupted run resumes without spending your quota again
+- Reports how many characters were sent to the API (Chirp 3 HD includes 1M free characters per month)
+
+## Requirements
+
+- Python 3.9+
+- ffmpeg in `PATH`
+- A Google Cloud project with the **Cloud Text-to-Speech API** enabled, billing linked, and an API key
+
+On Windows:
+
+```powershell
+winget install Python.Python.3.12
+winget install Gyan.FFmpeg
+```
+
+### Google Cloud setup
+
+1. Create a project in the [Google Cloud Console](https://console.cloud.google.com/).
+2. Link a billing account (required even for the free tier).
+3. Enable **Cloud Text-to-Speech API**.
+4. Create an API key (APIs & Services → Credentials) and restrict it to the Text-to-Speech API.
+
+## Installation (Windows)
+
+1. Put `voiceover.py`, `voiceover.cmd`, `install.cmd`, `install.ps1` in one folder.
+2. Create a `.env` file in the same folder:
    ```
-2. Покладіть в одну теку `voiceover.py`, `voiceover.cmd`, `install.cmd`, `install.ps1` і свій `.env` з рядком `GOOGLE_TTS_API_KEY=ваш_ключ`.
-3. Двічі клацніть `install.cmd`. Він скопіює файли (разом із `.env`) у `%LOCALAPPDATA%\VoiceOver` і додасть цю теку в PATH користувача.
-4. Закрийте й знову відкрийте термінал.
+   GOOGLE_TTS_API_KEY=your_key_here
+   ```
+   **Never commit `.env`.** It is listed in `.gitignore`.
+3. Double-click `install.cmd`. It copies the files (including `.env`) to `%LOCALAPPDATA%\VoiceOver` and adds that folder to your user `PATH`.
+4. Close and reopen the terminal.
 
-Після цього в будь-якій теці працює команда **`voiceover`**, без шляху. Щоб оновити скрипт, замініть файли й знову запустіть `install.cmd`.
+Now the `voiceover` command works from any folder. To update, replace the files and run `install.cmd` again.
 
-**Перехід зі старої назви `golos`.** Раніше команда звалася `golos` і жила в `%LOCALAPPDATA%\Golos`. `install.cmd` сам прибирає ту теку з PATH; саму теку можна видалити вручну. Кеш тепер у `.voiceover_cache\` (стару `.golos_cache\` можна видалити).
+### Where the key is read from
 
-**Ключ** скрипт шукає в такому порядку: параметр `--key`, змінна середовища `GOOGLE_TTS_API_KEY`, файл `.env`. Файл `.env` шукається в поточній теці, у теці документа і в теці скрипта (`%LOCALAPPDATA%\VoiceOver`). Під час запуску скрипт пише, з якого `.env` узяв ключ.
+In this order: `--key` option → `GOOGLE_TTS_API_KEY` environment variable → `.env` file (current folder, the document's folder, then the script's folder). The script prints which `.env` it used.
 
-## 2. Робота
+## Usage
 
-Структура робочої теки:
+Working folder layout:
 
 ```
-Моя тека\
-  prepared\   ← документи .txt / .md / .docx (обов'язково)
-  mp3\        ← результат (створюється автоматично)
+My folder\
+  prepared\   ← source documents .txt / .md / .docx (required)
+  mp3\        ← output (created automatically)
 ```
 
-Відкрийте термінал у `Моя тека` (у Провіднику: правий клік → «Відкрити в терміналі») і наберіть:
+Open a terminal in `My folder` and run:
 
 ```
 voiceover
 ```
 
-Скрипт покаже нумерований список документів із `prepared` (позначка `[mp3 вже є]` означає, що файл уже озвучувався). Далі:
+The script lists the documents in `prepared\` (`[mp3 вже є]` marks ones already voiced). Then:
 
-1. Введіть номер документа. Можна вибрати кілька (`1,3` або `2-4`) чи всі (`*`), а Enter означає вихід.
-2. Виберіть голос номером або назвою, Enter означає Zephyr.
+1. Enter a document number. Several (`1,3` or `2-4`) or all (`*`) are allowed; Enter exits.
+2. Choose a voice by number or name; Enter means Zephyr.
 
-Результат:
-- `mp3\книга.mp3` — весь текст, назва така сама, як у документа;
-- `mp3\книга\книга - 01 - Назва глави.mp3`, … — файли глав, якщо в документі є заголовки;
-- `.voiceover_cache\` у робочій теці — уже озвучені шматки. Якщо запуск обірвався, запустіть ще раз, і озвучене не витрачатиме ліміт повторно. Теку можна видалити, коли результат влаштовує.
+Output:
 
-Якщо теки `prepared` немає, скрипт зупиниться з повідомленням «немає джерела».
+- `mp3\book.mp3` — the whole text
+- `mp3\book\book - 01 - Chapter title.mp3`, … — chapters, if the document has headings
+- `.voiceover_cache\` — synthesized chunks; safe to delete once you are happy with the result
 
-Можна й по-старому, з явним файлом: `voiceover "D:\Книги\книга.docx"`. Тоді результат з'явиться поруч із файлом.
+You can also pass a file directly: `voiceover "D:\Books\book.docx"`. The result is written next to the file.
 
-Гучність нормалізується до −16 LUFS, MP3 має 24 кГц / 160 кбіт/с. Скрипт пише, скільки символів відправлено в API (Chirp 3 HD дає безкоштовно 1 млн символів на місяць).
+## Options
 
-## 3. Параметри
-
-Параметри можна додати після `voiceover`, наприклад `voiceover --rate 0.95 --voice Puck`.
-
-| Параметр | Що робить |
+| Option | Description |
 |---|---|
-| `--voice` | одразу задати голос і не питати в меню: Puck, Alnilam, Aoede, Laomedeia, **Zephyr** (типово), Achernar, Achird, Algenib |
-| `--rate` | швидкість 0.25–2.0, типово 1.0 |
-| `--key` | API-ключ (має перевагу над змінною середовища і `.env`) |
-| `--out` | лише з явним файлом: папка для результату |
-| `--mp3-44k` | MP3 44,1 кГц / 192 кбіт/с замість 24 кГц / 160 кбіт/с |
-| `--no-chapters` | лише загальний файл, без файлів глав |
-| `--stress strip` | прибрати `+` замість перетворення на знак наголосу |
-| `--workers` | паралельні запити, типово 4 |
+| `--voice` | Voice: Puck, Alnilam, Aoede, Laomedeia, **Zephyr** (default), Achernar, Achird, Algenib |
+| `--rate` | Speaking rate 0.25–2.0, default 1.0 |
+| `--key` | API key (overrides env var and `.env`) |
+| `--out` | Output folder (only with an explicit file) |
+| `--mp3-44k` | MP3 44.1 kHz / 192 kbps instead of 24 kHz / 160 kbps |
+| `--no-chapters` | Only the full file, no per-chapter files |
+| `--stress strip` | Remove `+` instead of converting it to a stress mark |
+| `--workers` | Parallel API requests, default 4 |
+| `--dry-run` | Show chapter/chunk split only; no API calls, no audio |
 
-| `--dry-run` | лише показати розбивку на глави й шматки, без API |
+Example: `voiceover --rate 0.95 --voice Puck`
 
-## 4. Розмітка тексту
+## Text markup
 
-- **Глави:** у `.md`/`.txt` рядок, що починається з `#` (`# Глава 1`); у `.docx` стилі «Заголовок 1/2/…» (Heading). Заголовок теж читається вголос.
-- **Абзаци:** порожній рядок між ними (у `.docx` кожен абзац Word). Пауза 0,6 с.
-- **Між главами:** пауза 1,5 с у загальному файлі.
-- **Ручна пауза:** `[pause 2s]`, `[pause 500ms]`, `[пауза 1,5с]`.
-- **Наголос:** `+` перед голосною: `зам+ок`, `з+амок`.
+- **Chapters:** a line starting with `#` in `.md`/`.txt`; Heading 1/2/… styles in `.docx`. The heading is read aloud.
+- **Paragraphs:** blank line between them (each Word paragraph in `.docx`). 0.6 s pause.
+- **Between chapters:** 1.5 s pause in the full file.
+- **Manual pause:** `[pause 2s]`, `[pause 500ms]`, `[пауза 1,5с]`.
+- **Stress:** `+` before the vowel: `зам+ок`, `з+амок`.
 
-## 5. Часті помилки
+## Troubleshooting
 
-- `API key not valid` — перевірте ключ. Якщо колись робили `setx`, стара змінна середовища має перевагу над `.env`: видаліть її (`[Environment]::SetEnvironmentVariable("GOOGLE_TTS_API_KEY", $null, "User")`) і перезапустіть PowerShell.
-- `немає API-ключа` — перевірте, що файл називається саме `.env`, а не `.env.txt` (у Провіднику увімкніть «Розширення імен файлів»).
-- `HTTP 403 … billing` — до проєкту golos-tts не прив'язано білінг.
-- `не знайдено ffmpeg` — перезапустіть термінал після встановлення.
-- `voiceover` не розпізнається як команда — перезапустіть термінал після `install.cmd`.
-- Скрипт викликає не той Python або відкриває Microsoft Store — вимкніть «Псевдоніми виконання програм» для python у Параметрах Windows (Програми → Додаткові параметри програм).
-- Текст із довгими реченнями без розділових знаків ділиться автоматично (до 4500 байт на запит).
+- `API key not valid` — check the key. An old `GOOGLE_TTS_API_KEY` environment variable takes priority over `.env`; remove it with `[Environment]::SetEnvironmentVariable("GOOGLE_TTS_API_KEY", $null, "User")` and restart the terminal.
+- No API key found — make sure the file is named `.env`, not `.env.txt` (enable "File name extensions" in Explorer).
+- `HTTP 403 … billing` — billing is not linked to the Google Cloud project.
+- ffmpeg not found / `voiceover` not recognized — restart the terminal after installing.
+- Wrong Python or Microsoft Store opens — turn off the "App execution aliases" for python in Windows Settings.
+
+## Cost
+
+Chirp 3 HD voices: 1 million characters per month free, then billed per Google Cloud pricing. Check usage in Billing → Reports.
+
+## Note
+
+The program's interface messages are in Ukrainian.
